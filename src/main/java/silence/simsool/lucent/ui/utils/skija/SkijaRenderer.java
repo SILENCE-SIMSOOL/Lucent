@@ -911,10 +911,10 @@ public class SkijaRenderer {
 	}
 
 	public static float getStandardGuiScale() {
-		float verticalScale = (UDisplay.getHeight() / 1080f) / devicePixelRatio();
-		float horizontalScale = (UDisplay.getWidth() / 1920f) / devicePixelRatio();
+		float verticalScale = UDisplay.getScreenHeight() / 1080f;
+		float horizontalScale = UDisplay.getScreenWidth() / 1920f;
 
-		float scale = Math.max(verticalScale, horizontalScale);
+		float scale = Math.min(verticalScale, horizontalScale);
 		scale = Math.max(1f, Math.min(scale, 3f));
 
 		return Math.round(scale * 10f) / 10f;

@@ -72,5 +72,8 @@
 	"lucent.config.lucent.translucent3drenderfixmod.general.name": "3D 반투명 렌더링 수정",
 	"lucent.config.lucent.translucent3drenderfixmod.general.description": "반투명 커스텀 지오메트리가 지형 뒤에서 정상적으로 렌더링되도록 수정합니다.",
 	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.name": "커스텀 지오메트리 렌더링",
-	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "지형 렌더링 후 반투명 커스텀 지오메트리를 렌더링합니다."
+	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "지형 렌더링 후 반투명 커스텀 지오메트리를 렌더링합니다.",
+	"lucent.preferences.reset_huds": "HUD 위치 초기화",
+	"lucent.preferences.reset_huds.desc": "모든 HUD 요소의 위치, 크기, 정렬을 기본값으로 초기화합니다.",
+	"lucent.preferences.reset": "초기화"
 }

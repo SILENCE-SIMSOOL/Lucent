@@ -31,10 +31,9 @@ public class MixinGui {
 		GUIEvent.SLOT.RenderHotbarPost.EVENT.invoker().onHotbarRenderPost(event);
 	}
 
-	@Inject(method = "extractRenderState", at = @At("TAIL"), remap = false)
+	@Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Hud;extractTabList(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"), remap = false)
 	private void lucent$onRenderHUD(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
 		if (mc.gui == null || mc.gui.hud == null || mc.gui.hud.isHidden() || mc.level == null || mc.player == null) return;
 		GUIEvent.RenderHUD.EVENT.invoker().onRenderHUD(new GUIEvent.RenderHUD(guiGraphics));
 	}
-
 }

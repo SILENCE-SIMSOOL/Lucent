@@ -390,6 +390,12 @@ public class SkijaCompositor {
 		if (pose != IDENTITY_MATRIX) {
 			canvas.concat(toMatrix33(pose));
 		}
+		Window window = UDisplay.getWindow();
+		int screenW = window.getScreenWidth();
+		int screenH = window.getScreenHeight();
+		if (screenW > 0 && screenH > 0) {
+			canvas.scale((float) target.width / screenW, (float) target.height / screenH);
+		}
 
 		try {
 			int end = Math.min(to, batch.size());

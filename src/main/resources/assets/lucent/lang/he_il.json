@@ -45,5 +45,8 @@
 	"lucent.config.lucent.translucent3drenderfixmod.general.name": "תיקון רינדור תלת-ממד שקוף למחצה",
 	"lucent.config.lucent.translucent3drenderfixmod.general.description": "מתקן את רינדור הגיאומטריה המותאמת השקופה למחצה לאחר פני השטח.",
 	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.name": "רינדור גיאומטריה מותאמת אישית",
-	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "מרנדר גיאומטריה מותאמת אישית שקופה למחצה לאחר רינדור פני השטח."
+	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "מרנדר גיאומטריה מותאמת אישית שקופה למחצה לאחר רינדור פני השטח.",
+	"lucent.preferences.reset_huds": "איפוס מיקומי HUD",
+	"lucent.preferences.reset_huds.desc": "מאפס את המיקום, קנה המידה והיישור של כל רכיבי ה-HUD לברירת המחדל.",
+	"lucent.preferences.reset": "איפוס"
 }

@@ -14,6 +14,10 @@ public abstract class LucentHUD {
 	public static boolean isEditHudOpen = false;
 	public final String id;
 	public final Class<? extends Mod> moduleClass;
+	public final float defaultX;
+	public final float defaultY;
+	public final float defaultScale;
+	public final Align defaultAlignment;
 	public float x;
 	public float y;
 	public float scale; // (0.5 ~ 2.0 / 0.1 unit)
@@ -35,6 +39,10 @@ public abstract class LucentHUD {
 	protected LucentHUD(String id, Class<? extends Mod> moduleClass, float defaultX, float defaultY, float defaultScale, Align defaultAlignment) {
 		this.id = id;
 		this.moduleClass = moduleClass;
+		this.defaultX = defaultX;
+		this.defaultY = defaultY;
+		this.defaultScale = clampScale(defaultScale);
+		this.defaultAlignment = defaultAlignment;
 		this.x = defaultX;
 		this.y = defaultY;
 		this.scale = clampScale(defaultScale);
@@ -123,7 +131,7 @@ public abstract class LucentHUD {
 	 * @return The calculated X coordinate.
 	 */
 	public float getRenderX() {
-		float sw = UDisplay.getWidth();
+		float sw = UDisplay.getScreenWidth();
 		float gs = SkijaRenderer.getStandardGuiScale();
 		float virtualW = sw / gs;
 
@@ -139,7 +147,7 @@ public abstract class LucentHUD {
 	 * @return The Y coordinate.
 	 */
 	public float getRenderY() {
-		float sh = UDisplay.getHeight();
+		float sh = UDisplay.getScreenHeight();
 		float gs = SkijaRenderer.getStandardGuiScale();
 		float virtualH = sh / gs;
 
@@ -151,4 +159,10 @@ public abstract class LucentHUD {
 		LucentAPI.getHUDManager().save();
 	}
 
+	public void reset() {
+		this.x = defaultX;
+		this.y = defaultY;
+		this.scale = defaultScale;
+		this.alignment = defaultAlignment;
+	}
 }
