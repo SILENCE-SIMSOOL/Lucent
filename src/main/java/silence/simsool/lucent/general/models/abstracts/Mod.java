@@ -17,18 +17,24 @@ public abstract class Mod {
 	public boolean isEnabled = false;
 	public boolean isFavorite = false;
 	public boolean isLocked = false;
+	public boolean hudmod = false;
 
 	public Mod(String name, String description, String category, String searchTags, String icon) {
-		this(name, description, category, searchTags, icon, false);
+		this(name, description, category, searchTags, icon, false, false);
 	}
 
 	public Mod(String name, String description, String category, String searchTags, String icon, boolean isLocked) {
+		this(name, description, category, searchTags, icon, isLocked, false);
+	}
+
+	public Mod(String name, String description, String category, String searchTags, String icon, boolean isLocked, boolean hudmod) {
 		this.name = name;
 		this.description = description;
 		this.category = category;
 		this.searchTags = searchTags;
 		this.icon = icon;
 		this.isLocked = isLocked;
+		this.hudmod = hudmod;
 		if (isLocked) {
 			this.isEnabled = true;
 		}

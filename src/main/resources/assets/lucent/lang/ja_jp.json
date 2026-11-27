@@ -45,5 +45,8 @@
 	"lucent.config.lucent.translucent3drenderfixmod.general.name": "3D半透明レンダリング修正",
 	"lucent.config.lucent.translucent3drenderfixmod.general.description": "地形描画後に半透明カスタムジオメトリが正常にレンダリングされるよう修正します。",
 	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.name": "カスタムジオメトリの描画",
-	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "地形描画後に半透明カスタムジオメトリを描画します。"
+	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "地形描画後に半透明カスタムジオメトリを描画します。",
+	"lucent.preferences.reset_huds": "HUD位置のリセット",
+	"lucent.preferences.reset_huds.desc": "すべてのHUD要素の位置・サイズ・配置を初期値にリセットします。",
+	"lucent.preferences.reset": "リセット"
 }

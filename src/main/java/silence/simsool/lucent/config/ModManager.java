@@ -30,6 +30,7 @@ import silence.simsool.lucent.events.impl.InputEvent;
 import silence.simsool.lucent.events.impl.PacketEvent;
 import silence.simsool.lucent.events.impl.EntityEvent;
 import silence.simsool.lucent.events.impl.ConfigEvent;
+import silence.simsool.lucent.examplemod.mods.ExampleHUDMod;
 import silence.simsool.lucent.examplemod.mods.ExampleMod;
 import silence.simsool.lucent.general.models.abstracts.Mod;
 import silence.simsool.lucent.general.models.data.KeyBind;
@@ -820,6 +821,7 @@ public class ModManager {
 
 	public void registerExampleMods() {
 		register(new ExampleMod());
+		register(new ExampleHUDMod());
 	}
 
 	@SuppressWarnings("unchecked")

@@ -45,5 +45,8 @@
 	"lucent.config.lucent.translucent3drenderfixmod.general.name": "Corrección de renderizado 3D translúcido",
 	"lucent.config.lucent.translucent3drenderfixmod.general.description": "Corrige el renderizado de geometría personalizada translúcida después del terreno.",
 	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.name": "Renderizar geometría personalizada",
-	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "Renderiza la geometría personalizada translúcida después del terreno."
+	"lucent.config.lucent.translucent3drenderfixmod.property.customgeometry.description": "Renderiza la geometría personalizada translúcida después del terreno.",
+	"lucent.preferences.reset_huds": "Restablecer posiciones HUD",
+	"lucent.preferences.reset_huds.desc": "Restablece la posición, escala y alineación de todos los elementos HUD a sus valores predeterminados.",
+	"lucent.preferences.reset": "Restablecer"
 }

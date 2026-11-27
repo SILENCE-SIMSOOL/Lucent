@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Stack;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import org.joml.Matrix3x2fStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -24,9 +25,12 @@ import net.minecraft.sounds.SoundEvents;
 import silence.simsool.lucent.Lucent;
 import silence.simsool.lucent.config.LucentConfig;
 import silence.simsool.lucent.config.ModManager;
+import silence.simsool.lucent.config.api.LucentAPI;
 import silence.simsool.lucent.guide.GuideTarget;
 import silence.simsool.lucent.events.impl.ConfigEvent;
 import silence.simsool.lucent.general.enums.Align;
+import silence.simsool.lucent.general.enums.RenderType;
+import silence.simsool.lucent.general.models.abstracts.LucentHUD;
 import silence.simsool.lucent.general.models.abstracts.Mod;
 import silence.simsool.lucent.general.models.data.KeyBind;
 import silence.simsool.lucent.general.models.data.LucentTheme;
@@ -81,12 +85,15 @@ public class ConfigScreen extends Screen {
 
 	private static final int WINDOW_W  = 1100;
 	private static final int WINDOW_H  = 680;
+	private static final int PREVIEW_W = 320;
+	private static final int PREVIEW_GAP = 16;
 	private static final int SIDEBAR_W = 210;
 	private static final int TOPBAR_H  = 72;
 	private static final int PAD       = 24;
 	private static final int SCROLLBAR_W = 6;
 
 	private int winX, winY;
+	private int previewX, previewY, previewW, previewH;
 	private int contentX, contentY, contentW, contentH;
 	private int scissorY, scissorH;
 
@@ -751,6 +758,51 @@ public class ConfigScreen extends Screen {
 		Lucent.config.saveGlobalConfig();
 	}
 
+	private boolean hasHudPreview() {
+		return currentSidebarPage.equals("Mods")
+				&& currentModSettings != null
+				&& currentModSettings.hudmod
+				&& !LucentAPI.getHUDManager().getHUDsByModule(currentModSettings.getClass()).isEmpty();
+	}
+
+	private void recalculateLayout() {
+		float standardScale = SkijaRenderer.getStandardGuiScale();
+		float screenW = UDisplay.getScreenWidth() / standardScale;
+		float screenH = UDisplay.getScreenHeight() / standardScale;
+
+		boolean showPreview = hasHudPreview();
+		float totalW = showPreview ? (WINDOW_W + PREVIEW_GAP + PREVIEW_W) : WINDOW_W;
+
+		float pad = 40f;
+		float scaleX = (screenW - pad) / totalW;
+		float scaleY = (screenH - pad) / WINDOW_H;
+		float autoFit = Math.min(1.0f, Math.min(scaleX, scaleY));
+
+		uiScale = autoFit * LucentConfig.uiScale;
+
+		float virtScreenW = screenW / uiScale;
+		float virtScreenH = screenH / uiScale;
+
+		winX = (int)((virtScreenW - totalW) / 2f);
+		winY = (int)((virtScreenH - WINDOW_H) / 2f);
+
+		contentX = winX + SIDEBAR_W;
+		contentY = winY + TOPBAR_H;
+		contentW = WINDOW_W - SIDEBAR_W;
+		contentH = WINDOW_H - TOPBAR_H;
+
+		previewX = winX + WINDOW_W + PREVIEW_GAP;
+		previewY = winY;
+		previewW = PREVIEW_W;
+		previewH = WINDOW_H;
+
+		if (searchField != null) {
+			int bw = 200, bh = 32;
+			searchField.setX(winX + WINDOW_W - bw - PAD);
+			searchField.setY(winY + (TOPBAR_H - bh) / 2);
+		}
+	}
+
 	@Override
 	protected void init() {
 		super.init();
@@ -762,27 +814,7 @@ public class ConfigScreen extends Screen {
 
 		LucentResourceManager.loadLucentIcons();
 
-		float standardScale = SkijaRenderer.getStandardGuiScale();
-		float screenW = UDisplay.getScreenWidth() / standardScale;
-		float screenH = UDisplay.getScreenHeight() / standardScale;
-
-		float pad = 40f;
-		float scaleX = (screenW - pad) / WINDOW_W;
-		float scaleY = (screenH - pad) / WINDOW_H;
-		float autoFit = Math.min(1.0f, Math.min(scaleX, scaleY));
-
-		uiScale = autoFit * LucentConfig.uiScale;
-
-		float virtScreenW = screenW / uiScale;
-		float virtScreenH = screenH / uiScale;
-
-		winX = (int)((virtScreenW - WINDOW_W) / 2f);
-		winY = (int)((virtScreenH - WINDOW_H) / 2f);
-
-		contentX = winX + SIDEBAR_W;
-		contentY = winY + TOPBAR_H;
-		contentW = WINDOW_W - SIDEBAR_W;
-		contentH = WINDOW_H - TOPBAR_H;
+		recalculateLayout();
 
 		int bw = 200, bh = 32;
 		int bx = winX + WINDOW_W - bw - PAD;
@@ -868,14 +900,17 @@ public class ConfigScreen extends Screen {
 			// Apply Animation
 			if (LucentConfig.openAnimation) {
 				float ease = UAnimation.Easing.spring(openAnimationProgress);
-				SkijaRenderer.translate(width / 2f, height / 2f);
+				float animCx = UDisplay.getScreenWidth() / 2f;
+				float animCy = UDisplay.getScreenHeight() / 2f;
+				SkijaRenderer.translate(animCx, animCy);
 				SkijaRenderer.scale(0.9f + 0.1f * ease, 0.9f + 0.1f * ease);
-				SkijaRenderer.translate(-width / 2f, -height / 2f);
+				SkijaRenderer.translate(-animCx, -animCy);
 				SkijaRenderer.globalAlpha(UAnimation.clamp(openAnimationProgress * 1.5f, 0f, 1f));
 			}
 			SkijaRenderer.scale(gs * uiScale, gs * uiScale);
 
 			drawFrame();
+			if (hasHudPreview()) renderHudPreviewPanel(graphics);
 			renderSidebar();
 			renderTopBar();
 
@@ -919,6 +954,8 @@ public class ConfigScreen extends Screen {
 
 			SkijaRenderer.pop();
 		});
+
+		if (hasHudPreview()) renderMinecraftHudPreviews(graphics);
 
 		super.extractRenderState(graphics, mx, my, delta);
 	}
@@ -1260,6 +1297,7 @@ public class ConfigScreen extends Screen {
 		if (page.equals("Mods")) moduleManager.loadConfigs();
 		if (page.equals("Preferences")) Lucent.config.loadGlobalConfig();
 
+		recalculateLayout();
 		refreshUI(true);
 	}
 
@@ -1286,6 +1324,7 @@ public class ConfigScreen extends Screen {
 		if (currentSidebarPage.equals("Mods")) moduleManager.loadConfigs();
 		if (currentSidebarPage.equals("Preferences")) Lucent.config.loadGlobalConfig();
 
+		recalculateLayout();
 		refreshUI(true);
 	}
 
@@ -1307,6 +1346,7 @@ public class ConfigScreen extends Screen {
 		if (currentSidebarPage.equals("Mods")) moduleManager.loadConfigs();
 		if (currentSidebarPage.equals("Preferences")) Lucent.config.loadGlobalConfig();
 
+		recalculateLayout();
 		refreshUI(true);
 	}
 
@@ -1452,7 +1492,19 @@ public class ConfigScreen extends Screen {
 		widgets.add(soundBtn);
 		currentY += 84;
 
-		// 10. Version Info
+		// 10. Reset HUD Positions
+		widgets.add(new SettingRowWidget(sx, currentY, itemW, 74, L10n.translate("lucent.preferences.reset_huds"), L10n.translate("lucent.preferences.reset_huds.desc")));
+		int resetBtnW = 120;
+		ActionButton resetHudBtn = new ActionButton(sx + itemW - PAD - resetBtnW, currentY + 19, resetBtnW, 36, L10n.translate("lucent.preferences.reset"));
+		resetHudBtn.setOnClick(() -> {
+			LucentAPI.getHUDManager().resetAll();
+			UChat.chat("§aHUD positions have been reset!");
+			ClientHandler.playSound(SoundEvents.PLAYER_LEVELUP, 2.0f, 0.85f);
+		});
+		widgets.add(resetHudBtn);
+		currentY += 84;
+
+		// 11. Version Info
 		widgets.add(new SettingRowWidget(sx, currentY, itemW, 74, L10n.translate("lucent.preferences.version"), "Current: " + Lucent.VERSION + "  |  Latest: " + Lucent.LATEST_VERSION));
 
 		int btnW = 120;
@@ -2260,6 +2312,110 @@ public class ConfigScreen extends Screen {
 		int round = 14;
 		SkijaRenderer.rect(winX + SIDEBAR_W, winY, WINDOW_W - SIDEBAR_W, WINDOW_H, UIColors.WIN_BG, 0,round,round,0);
 		SkijaRenderer.rect(winX, winY, SIDEBAR_W, WINDOW_H, UIColors.SIDEBAR_BG, round,0,0,round);
+	}
+
+	private void renderHudPreviewPanel(GuiGraphicsExtractor graphics) {
+		int round = 14;
+		SkijaRenderer.rect(previewX, previewY, previewW, previewH, UIColors.WIN_BG, round);
+		SkijaRenderer.text("HUD Preview", previewX + PAD, previewY + 25f, Fonts.PRETENDARD_SEMIBOLD, UIColors.TEXT_PRIMARY, 18f);
+		SkijaRenderer.rect(previewX + PAD, previewY + TOPBAR_H, previewW - PAD * 2, 1f, UIColors.DIVIDER);
+
+		List<LucentHUD> linked = LucentAPI.getHUDManager().getHUDsByModule(currentModSettings.getClass());
+		if (linked.isEmpty()) return;
+
+		float boxX = previewX + PAD;
+		float boxY = previewY + TOPBAR_H + PAD;
+		float boxW = previewW - PAD * 2;
+		float boxH = previewH - TOPBAR_H - PAD * 2;
+		float slotGap = 12f;
+		int count = linked.size();
+		float slotH = (boxH - slotGap * (count - 1)) / count;
+
+		for (int i = 0; i < count; i++) {
+			LucentHUD hud = linked.get(i);
+			float slotY = boxY + i * (slotH + slotGap);
+
+			SkijaRenderer.rect(boxX, slotY, boxW, slotH, UIColors.CARD_BG, 8f);
+			SkijaRenderer.outlineRect(boxX, slotY, boxW, slotH, 1f, UIColors.ITEM_BORDER, 8f);
+
+			if (hud.getRenderType() != RenderType.SKIJA) continue;
+
+			float rx = hud.getRenderX();
+			float ry = hud.getRenderY();
+			float rw = hud.getScaledWidth();
+			float rh = hud.getScaledHeight();
+			float fitScale = (rw > 0 && rh > 0)
+					? Math.min(1f, Math.min((boxW - 24f) / rw, (slotH - 24f) / rh))
+					: 1f;
+			float slotCx = boxX + boxW / 2f;
+			float slotCy = slotY + slotH / 2f;
+
+			SkijaRenderer.pushScissor(boxX + 4f, slotY + 4f, boxW - 8f, slotH - 8f);
+			SkijaRenderer.push();
+			SkijaRenderer.translate(slotCx, slotCy);
+			SkijaRenderer.scale(fitScale, fitScale);
+			SkijaRenderer.translate(-(rx + rw / 2f), -(ry + rh / 2f));
+			hud.preview(graphics);
+			SkijaRenderer.pop();
+			SkijaRenderer.popScissor();
+		}
+	}
+
+	private void renderMinecraftHudPreviews(GuiGraphicsExtractor graphics) {
+		if (LucentConfig.openAnimation && openAnimationProgress < 0.99f) return;
+
+		List<LucentHUD> linked = LucentAPI.getHUDManager().getHUDsByModule(currentModSettings.getClass());
+		if (linked.isEmpty()) return;
+
+		int screenW = UDisplay.getScreenWidth();
+		if (screenW <= 0) return;
+
+		float gs = SkijaRenderer.getStandardGuiScale();
+		float toMc = (gs * uiScale) * width / (float) screenW;
+
+		float boxX = previewX + PAD;
+		float boxY = previewY + TOPBAR_H + PAD;
+		float boxW = previewW - PAD * 2;
+		float boxH = previewH - TOPBAR_H - PAD * 2;
+		float slotGap = 12f;
+		int count = linked.size();
+		float slotH = (boxH - slotGap * (count - 1)) / count;
+
+		Matrix3x2fStack pose = graphics.pose();
+		for (int i = 0; i < count; i++) {
+			LucentHUD hud = linked.get(i);
+			if (hud.getRenderType() != RenderType.MINECRAFT) continue;
+
+			float slotY = boxY + i * (slotH + slotGap);
+			float rx = hud.getRenderX();
+			float ry = hud.getRenderY();
+			float rw = hud.getScaledWidth();
+			float rh = hud.getScaledHeight();
+
+			float slotWMc = boxW * toMc;
+			float slotHMc = slotH * toMc;
+			float slotCxMc = (boxX + boxW / 2f) * toMc;
+			float slotCyMc = (slotY + slotH / 2f) * toMc;
+			float padMc = 24f * toMc;
+
+			float fitScale = (rw > 0 && rh > 0)
+					? Math.min(1f, Math.min((slotWMc - padMc) / rw, (slotHMc - padMc) / rh))
+					: 1f;
+
+			graphics.enableScissor(
+					(int) Math.floor((boxX + 4f) * toMc),
+					(int) Math.floor((slotY + 4f) * toMc),
+					(int) Math.ceil((boxX + boxW - 4f) * toMc),
+					(int) Math.ceil((slotY + slotH - 4f) * toMc)
+			);
+			pose.pushMatrix();
+			pose.translate(slotCxMc, slotCyMc);
+			pose.scale(fitScale, fitScale);
+			pose.translate(-(rx + rw / 2f), -(ry + rh / 2f));
+			hud.preview(graphics);
+			pose.popMatrix();
+			graphics.disableScissor();
+		}
 	}
 
 	private void renderSidebar() {
