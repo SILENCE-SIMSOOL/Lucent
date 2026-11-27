@@ -35,10 +35,10 @@ public class EditHUDScreen extends Screen {
 
 	private final static int SNAP_PX	    = 10; // Detection range for magnetic snapping
 	private final static int GRID_PX	    = 2; // Movement step increment (Grid size)
-	private final static int C_DIM          = 0x88000000;
 	private final static int C_BORDER       = 0x4DFFFFFF;
 	private final static int C_BORDER_HOV   = 0x80FFFFFF;
 	private final static int C_SCALE_BORDER = 0xCCFFFFFF;
+	private final static int C_SELECTED_BORDER = 0xFF60A5FA;
 	private final static int C_FILL         = 0x1AFFFFFF;
 	private final static int C_TOOLTIP_BG   = 0xF01A1A1E;
 	private final static int C_TEXT         = 0xFFFFFFFF;
@@ -46,11 +46,18 @@ public class EditHUDScreen extends Screen {
 	private final static int C_TEXT_ACCENT  = 0xFF60A5FA;
 	private final static int C_MENU_BG      = 0xF01A1A1E;
 
-	private final static String ICON_MOSAIC   = "\uE660";
-	private final static String ICON_IDENTITY = "\uF19E";
+	private final static String ICON_MOSAIC       = "\uE660";
+	private final static String ICON_IDENTITY     = "\uF19E";
+	private final static String ICON_ALIGN_LEFT   = "\uE236";
+	private final static String ICON_ALIGN_CENTER = "\uE234";
+	private final static String ICON_ALIGN_RIGHT  = "\uE237";
+	private final static String ICON_RESET        = "\uE5D5";
+	private final static String ICON_DELETE       = "\uE872";
+	private final static String ICON_SETTINGS     = "\uE8B8";
 
 	private LucentHUD draggingMove  = null;
 	private LucentHUD draggingScale = null;
+	private LucentHUD selectedHud   = null;
 	private int draggingScaleHandle = -1; // 0:TL, 1:TR, 2:BL, 3:BR
 	private float dragOffsetX, dragOffsetY;
 	private float scaleDragStartX, scaleDragStartY, scaleDragBaseScale;
@@ -59,8 +66,6 @@ public class EditHUDScreen extends Screen {
 	private float contextMenuX, contextMenuY;
 
 	private final boolean showModsButton;
-	//private boolean iconsLoaded = false;
-	//private Image iconProfiles, iconEditHud;
 
 	private long startTime = -1L;
 	private long closeStartTime = -1L;
@@ -110,6 +115,7 @@ public class EditHUDScreen extends Screen {
 
 		ModManager.cleanupUnusedProfiles();
 		LucentResourceManager.loadLucentIcons();
+		LucentAPI.getHUDManager().ensureVisibleOnScreen();
 
 		this.startTime = System.currentTimeMillis();
 		this.closing = false;
@@ -148,6 +154,13 @@ public class EditHUDScreen extends Screen {
 			}
 		}
 
+		if (selectedHud != null && !selectedHud.isEnabled()) {
+			selectedHud = null;
+		}
+
+		int dimAlpha = LucentConfig.openAnimation ? (int) (UAnimation.clamp(animP * 1.5f, 0, 1) * 0x88) : 0x88;
+		guiGraphics.fill(0, 0, width, height, (dimAlpha << 24));
+
 		for (LucentHUD hud : LucentAPI.getHUDManager().getHUDs()) {
 			if (hud.isEnabled() && hud.getRenderType() == RenderType.MINECRAFT) {
 				hud.preview(guiGraphics);
@@ -155,8 +168,6 @@ public class EditHUDScreen extends Screen {
 		}
 		NVGPIPRenderer.draw(guiGraphics, 0, 0, width, height, () -> {
 			float gs = NVGRenderer.getStandardGuiScale();
-			float vw = UDisplay.getScreenWidth()  / gs;
-			float vh = UDisplay.getScreenHeight() / gs;
 
 			NVGRenderer.push();
 			NVGRenderer.scale(gs, gs);
@@ -164,8 +175,6 @@ public class EditHUDScreen extends Screen {
 			if (LucentConfig.openAnimation) {
 				NVGRenderer.globalAlpha(UAnimation.clamp(animP * 1.5f, 0, 1));
 			}
-
-			NVGRenderer.rect(0, 0, vw, vh, C_DIM);
 
 			for (LucentHUD hud : LucentAPI.getHUDManager().getHUDs()) {
 				if (hud.isEnabled() && hud.getRenderType() == RenderType.NANOVG) {
@@ -177,6 +186,31 @@ public class EditHUDScreen extends Screen {
 			NVGRenderer.pop();
 		});
 		super.render(guiGraphics, mouseX, mouseY, partialTick);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+		if (verticalAmount == 0) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+
+		float gs = NVGRenderer.getStandardGuiScale();
+		float vw = UDisplay.getScreenWidth() / gs;
+		float vh = UDisplay.getScreenHeight() / gs;
+		float mx = UMouse.getNvgScaledX(1f);
+		float my = UMouse.getNvgScaledY(1f);
+		List<LucentHUD> huds = LucentAPI.getHUDManager().getHUDs();
+
+		for (int i = huds.size() - 1; i >= 0; i--) {
+			LucentHUD hud = huds.get(i);
+			if (hud.isEnabled() && isInsideHud(hud, mx, my, vw, vh)) {
+				float diff = verticalAmount > 0 ? 0.1f : -0.1f;
+				hud.scale = LucentHUD.clampScale(hud.scale + diff);
+				clampHudToScreen(hud, vw, vh);
+				selectedHud = hud;
+				LucentAPI.getHUDManager().save();
+				return true;
+			}
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
 	@Override
@@ -202,8 +236,9 @@ public class EditHUDScreen extends Screen {
 				LucentHUD hud = huds.get(i);
 				if (!hud.isEnabled()) continue;
 
-				int handle = getHandleUnderMouse(hud, mx, my);
+				int handle = getHandleUnderMouse(hud, mx, my, vw, vh);
 				if (handle != -1) {
+					selectedHud         = hud;
 					draggingScale       = hud;
 					draggingScaleHandle = handle;
 					scaleDragStartX     = mx;
@@ -211,13 +246,16 @@ public class EditHUDScreen extends Screen {
 					scaleDragBaseScale  = hud.scale;
 					return true;
 				}
-				if (isInsideInner(hud, mx, my)) {
+				if (isInsideInner(hud, mx, my, vw, vh)) {
+					selectedHud  = hud;
 					draggingMove = hud;
 					dragOffsetX  = mx - hud.x * vw;
 					dragOffsetY  = my - hud.y * vh;
 					return true;
 				}
 			}
+
+			selectedHud = null;
 
 			if (showModsButton) {
 				float bw = 164f, bh = 48f;
@@ -246,7 +284,8 @@ public class EditHUDScreen extends Screen {
 		else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
 			for (int i = huds.size() - 1; i >= 0; i--) {
 				LucentHUD hud = huds.get(i);
-				if (hud.isEnabled() && isInsideHud(hud, mx, my)) {
+				if (hud.isEnabled() && isInsideHud(hud, mx, my, vw, vh)) {
+					selectedHud    = hud;
 					contextMenuHud = hud;
 					contextMenuX   = mx;
 					contextMenuY   = my;
@@ -278,31 +317,30 @@ public class EditHUDScreen extends Screen {
 		float my = UMouse.getNvgScaledY(1f);
 
 		if (draggingMove != null) {
-			boolean shiftDown = GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-						  || GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+			boolean shiftDown = isShiftDown();
 			float rawX = mx - dragOffsetX, rawY = my - dragOffsetY;
 
 			// 4px 그리드로 이동
 			float snappedX = (float)(Math.round(rawX / GRID_PX) * GRID_PX);
 			float snappedY = (float)(Math.round(rawY / GRID_PX) * GRID_PX);
 
-			float scaledW = draggingMove.getScaledWidth();
-			float scaledH = draggingMove.getScaledHeight();
+			float scaledW = getHudW(draggingMove, vw);
+			float scaledH = getHudH(draggingMove, vh);
 
-			float minRx = 0, maxRx = vw - scaledW;
-			float minRy = 0, maxRy = vh - scaledH;
+			float minRx = 0, maxRx = Math.max(0f, vw - scaledW);
+			float minRy = 0, maxRy = Math.max(0f, vh - scaledH);
 
 			float renderX;
 			switch (draggingMove.alignment) {
 				case CENTER -> {
 					renderX = snappedX - scaledW / 2f;
 					if (renderX < minRx) snappedX = scaledW / 2f;
-					else if (renderX > maxRx) snappedX = vw - scaledW / 2f;
+					else if (renderX > maxRx) snappedX = maxRx + scaledW / 2f;
 				}
 				case RIGHT -> {
 					renderX = snappedX - scaledW;
 					if (renderX < minRx) snappedX = scaledW;
-					else if (renderX > maxRx) snappedX = vw;
+					else if (renderX > maxRx) snappedX = maxRx + scaledW;
 				}
 				default -> { // LEFT
 					snappedX = UAnimation.clamp(snappedX, minRx, maxRx);
@@ -310,30 +348,29 @@ public class EditHUDScreen extends Screen {
 			}
 			snappedY = UAnimation.clamp(snappedY, minRy, maxRy);
 
-			float hcx_raw = 0, hcy_raw = 0;
-			switch (draggingMove.alignment) {
-				case CENTER -> hcx_raw = snappedX;
-				case RIGHT  -> hcx_raw = snappedX - scaledW / 2f;
-				default     -> hcx_raw = snappedX + scaledW / 2f;
-			}
-			hcy_raw = snappedY + scaledH / 2f;
-
-			if (Math.abs(hcx_raw - vw / 2f) < SNAP_PX) {
-				switch (draggingMove.alignment) {
-					case CENTER -> snappedX = vw / 2f;
-					case RIGHT  -> snappedX = vw / 2f + scaledW / 2f;
-					default     -> snappedX = vw / 2f - scaledW / 2f;
-				}
-			}
-			if (Math.abs(hcy_raw - vh / 2f) < SNAP_PX) snappedY = vh / 2f - scaledH / 2f;
-
 			// Shift 키를 누르면 자석 비활성
 			if (!shiftDown) {
+				float hcx_raw = switch (draggingMove.alignment) {
+					case CENTER -> snappedX;
+					case RIGHT  -> snappedX - scaledW / 2f;
+					default     -> snappedX + scaledW / 2f;
+				};
+				float hcy_raw = snappedY + scaledH / 2f;
+
+				if (Math.abs(hcx_raw - vw / 2f) < SNAP_PX) {
+					switch (draggingMove.alignment) {
+						case CENTER -> snappedX = vw / 2f;
+						case RIGHT  -> snappedX = vw / 2f + scaledW / 2f;
+						default     -> snappedX = vw / 2f - scaledW / 2f;
+					}
+				}
+				if (Math.abs(hcy_raw - vh / 2f) < SNAP_PX) snappedY = vh / 2f - scaledH / 2f;
+
 				for (LucentHUD other : LucentAPI.getHUDManager().getHUDs()) {
 					if (!other.isEnabled() || other == draggingMove) continue;
 
-					float orx = other.getRenderX(), ory = other.getRenderY();
-					float orw = other.getScaledWidth(), orh = other.getScaledHeight();
+					float orx = getHudX(other, vw), ory = getHudY(other, vh);
+					float orw = getHudW(other, vw), orh = getHudH(other, vh);
 					float ohcx = orx + orw / 2f;
 					float ohcy = ory + orh / 2f;
 
@@ -348,21 +385,33 @@ public class EditHUDScreen extends Screen {
 					// Snap X
 					if (Math.abs(curRx - orx) < SNAP_PX) {
 						switch (draggingMove.alignment) {
-							case CENTER: snappedX = orx + scaledW / 2f; break;
-							case RIGHT:  snappedX = orx + scaledW;      break;
-							default:     snappedX = orx;                break;
+							case CENTER -> snappedX = orx + scaledW / 2f;
+							case RIGHT  -> snappedX = orx + scaledW;
+							default     -> snappedX = orx;
 						}
 					} else if (Math.abs((curRx + scaledW / 2f) - ohcx) < SNAP_PX) {
 						switch (draggingMove.alignment) {
-							case CENTER: snappedX = ohcx;                break;
-							case RIGHT:  snappedX = ohcx + scaledW / 2f; break;
-							default:     snappedX = ohcx - scaledW / 2f; break;
+							case CENTER -> snappedX = ohcx;
+							case RIGHT  -> snappedX = ohcx + scaledW / 2f;
+							default     -> snappedX = ohcx - scaledW / 2f;
 						}
 					} else if (Math.abs((curRx + scaledW) - (orx + orw)) < SNAP_PX) {
 						switch (draggingMove.alignment) {
-							case CENTER: snappedX = orx + orw - scaledW / 2f; break;
-							case RIGHT:  snappedX = orx + orw;                break;
-							default:     snappedX = orx + orw - scaledW;      break;
+							case CENTER -> snappedX = orx + orw - scaledW / 2f;
+							case RIGHT  -> snappedX = orx + orw;
+							default     -> snappedX = orx + orw - scaledW;
+						}
+					} else if (Math.abs((curRx + scaledW) - orx) < SNAP_PX) {
+						switch (draggingMove.alignment) {
+							case CENTER -> snappedX = orx - scaledW / 2f;
+							case RIGHT  -> snappedX = orx;
+							default     -> snappedX = orx - scaledW;
+						}
+					} else if (Math.abs(curRx - (orx + orw)) < SNAP_PX) {
+						switch (draggingMove.alignment) {
+							case CENTER -> snappedX = orx + orw + scaledW / 2f;
+							case RIGHT  -> snappedX = orx + orw + scaledW;
+							default     -> snappedX = orx + orw;
 						}
 					}
 
@@ -370,6 +419,8 @@ public class EditHUDScreen extends Screen {
 					if (Math.abs(snappedY - ory) < SNAP_PX) snappedY = ory;
 					else if (Math.abs((snappedY + scaledH / 2f) - ohcy) < SNAP_PX) snappedY = ohcy - scaledH / 2f;
 					else if (Math.abs((snappedY + scaledH) - (ory + orh)) < SNAP_PX) snappedY = ory + orh - scaledH;
+					else if (Math.abs((snappedY + scaledH) - ory) < SNAP_PX) snappedY = ory - scaledH;
+					else if (Math.abs(snappedY - (ory + orh)) < SNAP_PX) snappedY = ory + orh;
 				}
 			}
 
@@ -388,6 +439,7 @@ public class EditHUDScreen extends Screen {
 
 			float diff = (deltaX + deltaY) / 100f;
 			draggingScale.scale = LucentHUD.clampScale(scaleDragBaseScale + diff);
+			clampHudToScreen(draggingScale, vw, vh);
 			return true;
 		}
 
@@ -400,6 +452,69 @@ public class EditHUDScreen extends Screen {
 			this.onClose();
 			return true;
 		}
+
+		if (selectedHud != null) {
+			boolean shift = isShiftDown();
+			float step = shift ? 5f : 1f;
+
+			float gs = NVGRenderer.getStandardGuiScale();
+			float vw = UDisplay.getScreenWidth()  / gs;
+			float vh = UDisplay.getScreenHeight() / gs;
+
+			float curRx = getHudX(selectedHud, vw);
+			float curRy = getHudY(selectedHud, vh);
+			float scaledW = getHudW(selectedHud, vw);
+			float scaledH = getHudH(selectedHud, vh);
+
+			float dx = 0, dy = 0;
+			switch (input.key()) {
+				case GLFW.GLFW_KEY_LEFT -> dx = -step;
+				case GLFW.GLFW_KEY_RIGHT -> dx = step;
+				case GLFW.GLFW_KEY_UP -> dy = -step;
+				case GLFW.GLFW_KEY_DOWN -> dy = step;
+			}
+
+			if (dx != 0 || dy != 0) {
+				float newRx = UAnimation.clamp(curRx + dx, 0, Math.max(0f, vw - scaledW));
+				float newRy = UAnimation.clamp(curRy + dy, 0, Math.max(0f, vh - scaledH));
+
+				float anchorX = switch (selectedHud.alignment) {
+					case CENTER -> newRx + scaledW / 2f;
+					case RIGHT  -> newRx + scaledW;
+					default     -> newRx;
+				};
+				selectedHud.x = anchorX / vw;
+				selectedHud.y = newRy / vh;
+				LucentAPI.getHUDManager().save();
+				return true;
+			}
+		}
+
+		if (input.key() == GLFW.GLFW_KEY_DELETE) {
+			LucentHUD target = selectedHud;
+			if (target == null) {
+				float gs = NVGRenderer.getStandardGuiScale();
+				float vw = UDisplay.getScreenWidth() / gs;
+				float vh = UDisplay.getScreenHeight() / gs;
+				float mx = UMouse.getNvgScaledX(1f);
+				float my = UMouse.getNvgScaledY(1f);
+				List<LucentHUD> huds = LucentAPI.getHUDManager().getHUDs();
+				for (int i = huds.size() - 1; i >= 0; i--) {
+					LucentHUD h = huds.get(i);
+					if (h.isEnabled() && isInsideHud(h, mx, my, vw, vh)) {
+						target = h;
+						break;
+					}
+				}
+			}
+			if (target != null) {
+				target.disable();
+				LucentAPI.getHUDManager().save();
+				if (selectedHud == target) selectedHud = null;
+				return true;
+			}
+		}
+
 		return super.keyPressed(input);
 	}
 
@@ -410,36 +525,26 @@ public class EditHUDScreen extends Screen {
 		float mx  = UMouse.getNvgScaledX(1f);
 		float my  = UMouse.getNvgScaledY(1f);
 
-		drawCrosshair(vw, vh);
-
 		for (LucentHUD hud : LucentAPI.getHUDManager().getHUDs()) {
-			if (hud.isEnabled()) drawHudBorder(hud, mx, my);
+			if (hud.isEnabled()) drawHudBorder(hud, mx, my, vw, vh);
 		}
 
 		drawCrosshair(vw, vh);
 
 		if (draggingMove == null && draggingScale == null && contextMenuHud == null) {
 			for (LucentHUD hud : LucentAPI.getHUDManager().getHUDs()) {
-				if (hud.isEnabled() && isInsideHud(hud, mx, my)) {
+				if (hud.isEnabled() && isInsideHud(hud, mx, my, vw, vh)) {
 					drawTooltip(hud, mx, my, vw, vh);
 					break;
 				}
 			}
 		}
 		if (showModsButton)  drawModsButton(vw, vh, mx, my, animP);
-		if (draggingScale != null) drawScaleBadge(draggingScale);
+		if (draggingScale != null) drawScaleBadge(draggingScale, vw, vh);
 		if (contextMenuHud != null) drawContextMenu(vw, vh);
 	}
 
 	private void drawModsButton(float vw, float vh, float mx, float my, float animP) {
-//		if (!iconsLoaded) {
-//			try {
-//				iconProfiles = LucentUtils.createIcon("profiles");
-//				iconEditHud  = LucentUtils.createIcon("edithud");
-//				iconsLoaded = true;
-//			} catch (Exception ignored) {}
-//		}
-
 		float bw = 164f, bh = 48f;
 		float bx = (vw - bw) / 2f, by = ((vh - bh) / 2f);
 		int round = 8;
@@ -515,13 +620,13 @@ public class EditHUDScreen extends Screen {
 	}
 
 	private void drawCrosshair(float vw, float vh) {
-		if (draggingMove == null) return;
+		if (draggingMove == null || isShiftDown()) return;
 
 		float cx = vw / 2f;
 		float cy = vh / 2f;
 
-		float rx = draggingMove.getRenderX(), ry = draggingMove.getRenderY();
-		float rw = draggingMove.getScaledWidth(), rh = draggingMove.getScaledHeight();
+		float rx = getHudX(draggingMove, vw), ry = getHudY(draggingMove, vh);
+		float rw = getHudW(draggingMove, vw), rh = getHudH(draggingMove, vh);
 
 		float hcx = rx + rw / 2f;
 		float hcy = ry + rh / 2f;
@@ -537,30 +642,34 @@ public class EditHUDScreen extends Screen {
 		for (LucentHUD other : LucentAPI.getHUDManager().getHUDs()) {
 			if (!other.isEnabled() || other == draggingMove) continue;
 
-			float orx = other.getRenderX(), ory = other.getRenderY();
-			float orw = other.getScaledWidth(), orh = other.getScaledHeight();
+			float orx = getHudX(other, vw), ory = getHudY(other, vh);
+			float orw = getHudW(other, vw), orh = getHudH(other, vh);
 			float ohcx = orx + orw / 2f;
 			float ohcy = ory + orh / 2f;
 
-			// Match X (Left, Center, Right)
+			// Match X (Left, Center, Right, Edges)
 			if (Math.abs(rx - orx) < eps) NVGRenderer.line(orx, 0, orx, vh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 			else if (Math.abs(hcx - ohcx) < eps) NVGRenderer.line(ohcx, 0, ohcx, vh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 			else if (Math.abs((rx + rw) - (orx + orw)) < eps) NVGRenderer.line(orx + orw, 0, orx + orw, vh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
+			else if (Math.abs((rx + rw) - orx) < eps) NVGRenderer.line(orx, 0, orx, vh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
+			else if (Math.abs(rx - (orx + orw)) < eps) NVGRenderer.line(orx + orw, 0, orx + orw, vh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 
-			// Match Y (Top, Center, Bottom)
+			// Match Y (Top, Center, Bottom, Edges)
 			if (Math.abs(ry - ory) < eps) NVGRenderer.line(0, ory, vw, ory, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 			else if (Math.abs(hcy - ohcy) < eps) NVGRenderer.line(0, ohcy, vw, ohcy, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 			else if (Math.abs((ry + rh) - (ory + orh)) < eps) NVGRenderer.line(0, ory + orh, vw, ory + orh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
+			else if (Math.abs((ry + rh) - ory) < eps) NVGRenderer.line(0, ory, vw, ory, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
+			else if (Math.abs(ry - (ory + orh)) < eps) NVGRenderer.line(0, ory + orh, vw, ory + orh, 1f, UIColors.withAlpha(UIColors.ACCENT_BLUE, 100));
 		}
 
 		if (matchX && matchY) NVGRenderer.outlineCircle(cx, cy, 4f, 2f, UIColors.PURE_WHITE);
 	}
 
-	private void drawHudBorder(LucentHUD hud, float mx, float my) {
-		float rx = hud.getRenderX(), ry = hud.getRenderY();
-		float rw = hud.getScaledWidth(), rh = hud.getScaledHeight();
+	private void drawHudBorder(LucentHUD hud, float mx, float my, float vw, float vh) {
+		float rx = getHudX(hud, vw), ry = getHudY(hud, vh);
+		float rw = getHudW(hud, vw), rh = getHudH(hud, vh);
 
-		int handleIndex = getHandleUnderMouse(hud, mx, my);
+		int handleIndex = getHandleUnderMouse(hud, mx, my, vw, vh);
 		boolean scaleDrag = draggingScale == hud;
 		boolean moveDrag = draggingMove  == hud;
 
@@ -575,6 +684,9 @@ public class EditHUDScreen extends Screen {
 			bt = 2.0f;
 		} else if (handleIndex != -1) {
 			bc = C_BORDER_HOV;
+			bt = 2.0f;
+		} else if (selectedHud == hud) {
+			bc = C_SELECTED_BORDER;
 			bt = 2.0f;
 		} else {
 			bc = C_BORDER;
@@ -614,6 +726,8 @@ public class EditHUDScreen extends Screen {
 		float tx = mx + 14, ty = my + 10;
 		if (tx + bw > vw - 4) tx = mx - bw - 6;
 		if (ty + bh > vh - 4) ty = vh - bh - 4;
+		tx = Math.max(4f, tx);
+		ty = Math.max(4f, ty);
 
 		NVGRenderer.rect(tx, ty, bw, bh, C_TOOLTIP_BG, 6f);
 		NVGRenderer.outlineRect(tx, ty, bw, bh, 1f, UIColors.withAlpha(0xFFFFFFFF, 18), 6f);
@@ -624,20 +738,20 @@ public class EditHUDScreen extends Screen {
 		}
 
 		// Shift 키 안내 텍스트
-		boolean shifting = GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-					 || GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+		boolean shifting = isShiftDown();
 		String hintText = shifting ? "[Shift] Snap OFF" : "[Shift] Snap ON";
 		int hintColor = shifting ? 0xFFFF1919 : 0xFF19FF05;
 		NVGRenderer.text(hintText, tx + padX, ty + bh + 4, Fonts.PRETENDARD, hintColor, 10f);
 	}
 
-	private void drawScaleBadge(LucentHUD hud) {
+	private void drawScaleBadge(LucentHUD hud, float vw, float vh) {
 		String label = String.format("%.1f×", hud.scale);
 		float fs = 13f;
 		float tw = NVGRenderer.textWidth(label, Fonts.PRETENDARD, fs);
 		float bw = tw + 20f, bh = 26f;
-		float bx = hud.getRenderX() + hud.getScaledWidth() / 2f - bw / 2f;
-		float by = hud.getRenderY() - bh - 8f;
+		float bx = UAnimation.clamp(getHudX(hud, vw) + getHudW(hud, vw) / 2f - bw / 2f, 4f, Math.max(4f, vw - bw - 4f));
+		float by = getHudY(hud, vh) - bh - 8f;
+		if (by < 4f) by = getHudY(hud, vh) + getHudH(hud, vh) + 8f;
 
 		NVGRenderer.rect(bx, by, bw, bh, C_TOOLTIP_BG, 6f);
 		NVGRenderer.rect(bx + 4, by + bh - 2.5f, bw - 8, 2.5f, C_SCALE_BORDER, 1.5f);
@@ -645,17 +759,29 @@ public class EditHUDScreen extends Screen {
 		NVGRenderer.text(label, bx + 10, by + (bh - fs) / 2f, Fonts.PRETENDARD, C_TEXT, fs);
 	}
 
+	private static String getAlignIcon(Align align) {
+		return switch (align) {
+			case CENTER -> ICON_ALIGN_CENTER;
+			case RIGHT  -> ICON_ALIGN_RIGHT;
+			default     -> ICON_ALIGN_LEFT;
+		};
+	}
+
 	private void drawContextMenu(float vw, float vh) {
 		Align[] opts = Align.values();
-		float iH = 28f, iW = 130f, pad = 8f;
-		// opts + separator + Delete + separator + Settings
-		float totalH = iH * opts.length + 2 * (iH + 5f) + pad * 2;
+		float iH = 28f, iW = 140f, pad = 8f;
+		// opts + separator + Reset + separator + Delete + separator + Settings
+		float totalH = iH * opts.length + 3 * (iH + 5f) + pad * 2;
 
 		float cx = UAnimation.clamp(contextMenuX, 0, vw - iW - 4);
 		float cy = UAnimation.clamp(contextMenuY, 0, vh - totalH - 4);
 
 		NVGRenderer.rect(cx, cy, iW, totalH, C_MENU_BG, 8f);
 		NVGRenderer.outlineRect(cx, cy, iW, totalH, 1f, UIColors.withAlpha(0xFFFFFFFF, 15), 8f);
+
+		float iconSize = 14f;
+		float iconX = cx + 12f;
+		float textX = cx + 32f;
 
 		for (int i = 0; i < opts.length; i++) {
 			Align opt = opts[i];
@@ -665,34 +791,84 @@ public class EditHUDScreen extends Screen {
 			if (selected) NVGRenderer.rect(cx + 6, iy + 2, iW - 12, iH - 4, UIColors.withAlpha(UIColors.ACCENT_BLUE, 50), 5f);
 
 			int tc = selected ? UIColors.ACCENT_BLUE : C_TEXT_DIM;
-			if (selected) NVGRenderer.circle(cx + 14, iy + iH / 2f, 3f, UIColors.ACCENT_BLUE);
-			NVGRenderer.text(opt.displayName(), cx + 24, iy + (iH - 11f) / 2f, Fonts.PRETENDARD, tc, 11f);
+			NVGRenderer.text(getAlignIcon(opt), iconX, iy + (iH - iconSize) / 2f + 1f, Fonts.MATERIAL_ICONS_ROUND, tc, iconSize);
+			NVGRenderer.text(opt.displayName(), textX, iy + (iH - 11f) / 2f, Fonts.PRETENDARD, tc, 11f);
+			if (selected) NVGRenderer.circle(cx + iW - 14f, iy + iH / 2f, 2.5f, UIColors.ACCENT_BLUE);
 		}
 
 		// Separator 1
-		float sepY = cy + pad + opts.length * iH + 2.5f;
-		NVGRenderer.rect(cx + 8, sepY, iW - 16, 1f, UIColors.withAlpha(UIColors.PURE_WHITE, 15));
+		float sep1Y = cy + pad + opts.length * iH + 2.5f;
+		NVGRenderer.rect(cx + 8, sep1Y, iW - 16, 1f, UIColors.withAlpha(UIColors.PURE_WHITE, 15));
 
-		// Delete Option
-		float delY = sepY + 2.5f;
-		NVGRenderer.text("Delete", cx + 24, delY + (iH - 11f) / 2f, Fonts.PRETENDARD, UIColors.RED, 11f);
+		// Reset Option
+		float resetY = sep1Y + 2.5f;
+		NVGRenderer.text(ICON_RESET, iconX, resetY + (iH - iconSize) / 2f + 1f, Fonts.MATERIAL_ICONS_ROUND, UIColors.PURE_WHITE, iconSize);
+		NVGRenderer.text("Reset", textX, resetY + (iH - 11f) / 2f, Fonts.PRETENDARD, UIColors.PURE_WHITE, 11f);
 
 		// Separator 2
-		float sep2Y = delY + iH + 2.5f;
+		float sep2Y = resetY + iH + 2.5f;
 		NVGRenderer.rect(cx + 8, sep2Y, iW - 16, 1f, UIColors.withAlpha(UIColors.PURE_WHITE, 15));
 
+		// Delete Option
+		float delY = sep2Y + 2.5f;
+		NVGRenderer.text(ICON_DELETE, iconX, delY + (iH - iconSize) / 2f + 1f, Fonts.MATERIAL_ICONS_ROUND, UIColors.RED, iconSize);
+		NVGRenderer.text("Delete", textX, delY + (iH - 11f) / 2f, Fonts.PRETENDARD, UIColors.RED, 11f);
+
+		// Separator 3
+		float sep3Y = delY + iH + 2.5f;
+		NVGRenderer.rect(cx + 8, sep3Y, iW - 16, 1f, UIColors.withAlpha(UIColors.PURE_WHITE, 15));
+
 		// Settings Option
-		float setY = sep2Y + 2.5f;
-		NVGRenderer.text("Settings", cx + 24, setY + (iH - 11f) / 2f, Fonts.PRETENDARD, C_TEXT_ACCENT, 11f);
+		float setY = sep3Y + 2.5f;
+		NVGRenderer.text(ICON_SETTINGS, iconX, setY + (iH - iconSize) / 2f + 1f, Fonts.MATERIAL_ICONS_ROUND, C_TEXT_ACCENT, iconSize);
+		NVGRenderer.text("Settings", textX, setY + (iH - 11f) / 2f, Fonts.PRETENDARD, C_TEXT_ACCENT, 11f);
 	}
 
-	private boolean isInsideHud(LucentHUD h, float mx, float my) {
-		float rx = h.getRenderX(), ry = h.getRenderY(), rw = h.getScaledWidth(), rh = h.getScaledHeight();
+	private boolean isShiftDown() {
+		return GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+				|| GLFW.glfwGetKey(UDisplay.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+	}
+
+	private void clampHudToScreen(LucentHUD hud, float vw, float vh) {
+		if (vw <= 0f || vh <= 0f) return;
+		float rw = getHudW(hud, vw), rh = getHudH(hud, vh);
+		float rx = getHudX(hud, vw), ry = getHudY(hud, vh);
+		float clampedRx = UAnimation.clamp(rx, 0f, Math.max(0f, vw - rw));
+		float clampedRy = UAnimation.clamp(ry, 0f, Math.max(0f, vh - rh));
+		if (clampedRx != rx || clampedRy != ry) {
+			float anchorX = switch (hud.alignment) {
+				case CENTER -> clampedRx + rw / 2f;
+				case RIGHT  -> clampedRx + rw;
+				default     -> clampedRx;
+			};
+			hud.x = anchorX / vw;
+			hud.y = clampedRy / vh;
+		}
+	}
+
+	private float getHudX(LucentHUD h, float vw) {
+		return h.getRenderX();
+	}
+
+	private float getHudY(LucentHUD h, float vh) {
+		return h.getRenderY();
+	}
+
+	private float getHudW(LucentHUD h, float vw) {
+		return h.getScaledWidth();
+	}
+
+	private float getHudH(LucentHUD h, float vh) {
+		return h.getScaledHeight();
+	}
+
+	private boolean isInsideHud(LucentHUD h, float mx, float my, float vw, float vh) {
+		float rx = getHudX(h, vw), ry = getHudY(h, vh), rw = getHudW(h, vw), rh = getHudH(h, vh);
 		return mx >= rx && mx <= rx + rw && my >= ry && my <= ry + rh;
 	}
 
-	private int getHandleUnderMouse(LucentHUD h, float mx, float my) {
-		float rx = h.getRenderX(), ry = h.getRenderY(), rw = h.getScaledWidth(), rh = h.getScaledHeight();
+	private int getHandleUnderMouse(LucentHUD h, float mx, float my, float vw, float vh) {
+		float rx = getHudX(h, vw), ry = getHudY(h, vh), rw = getHudW(h, vw), rh = getHudH(h, vh);
 		float hs = 10f, off = hs / 2f; // 히트박스는 시각적 크기보다 크게 (10px)
 		if (mx >= rx - off      && mx <= rx + off      && my >= ry - off      && my <= ry + off)      return 0;
 		if (mx >= rx + rw - off && mx <= rx + rw + off && my >= ry - off      && my <= ry + off)      return 1;
@@ -701,16 +877,16 @@ public class EditHUDScreen extends Screen {
 		return -1;
 	}
 
-	private boolean isInsideInner(LucentHUD h, float mx, float my) {
-		float rx = h.getRenderX(), ry = h.getRenderY(), rw = h.getScaledWidth(), rh = h.getScaledHeight();
-		return mx > rx && mx < rx + rw && my > ry && my < ry + rh && getHandleUnderMouse(h, mx, my) == -1;
+	private boolean isInsideInner(LucentHUD h, float mx, float my, float vw, float vh) {
+		float rx = getHudX(h, vw), ry = getHudY(h, vh), rw = getHudW(h, vw), rh = getHudH(h, vh);
+		return mx > rx && mx < rx + rw && my > ry && my < ry + rh && getHandleUnderMouse(h, mx, my, vw, vh) == -1;
 	}
 
 	private void handleContextMenuClick(float mx, float my) {
 		if (contextMenuHud == null) return;
 		Align[] opts = Align.values();
-		float iH = 28f, iW = 130f, pad = 8f;
-		float totalH = iH * opts.length + 2 * (iH + 5f) + pad * 2;
+		float iH = 28f, iW = 140f, pad = 8f;
+		float totalH = iH * opts.length + 3 * (iH + 5f) + pad * 2;
 
 		float gs = NVGRenderer.getStandardGuiScale();
 		float vw = UDisplay.getScreenWidth() / gs;
@@ -721,9 +897,11 @@ public class EditHUDScreen extends Screen {
 		if (mx < cx || mx > cx + iW || my < cy || my > cy + totalH) return;
 
 		float sep1Y = cy + pad + opts.length * iH + 2.5f;
-		float delY = sep1Y + 2.5f;
-		float sep2Y = delY + iH + 2.5f;
-		float setY = sep2Y + 2.5f;
+		float resetY = sep1Y + 2.5f;
+		float sep2Y = resetY + iH + 2.5f;
+		float delY = sep2Y + 2.5f;
+		float sep3Y = delY + iH + 2.5f;
+		float setY = sep3Y + 2.5f;
 
 		if (my >= setY && my < setY + iH) {
 			LucentHUD targetHud = contextMenuHud;
@@ -750,21 +928,29 @@ public class EditHUDScreen extends Screen {
 			return;
 		}
 
-		if (my >= delY && my < sep2Y) {
+		if (my >= delY && my < sep3Y) {
+			if (selectedHud == contextMenuHud) selectedHud = null;
 			contextMenuHud.disable();
 			LucentAPI.getHUDManager().save();
 			contextMenuHud = null;
 			return;
 		}
 
+		if (my >= resetY && my < sep2Y) {
+			contextMenuHud.reset();
+			LucentAPI.getHUDManager().save();
+			contextMenuHud = null;
+			return;
+		}
+
 		int idx = -1;
-		if (my < cy + pad + opts.length * iH) idx = (int)((my - cy - pad) / iH);
+		if (my < sep1Y) idx = (int)((my - cy - pad) / iH);
 		if (idx >= 0 && idx < opts.length) {
 			contextMenuHud.alignment = opts[idx];
 
 			// 화면 밖으로 나가는 것 방지 (필요한 경우에만 보정)
-			float rw = contextMenuHud.getScaledWidth(), rh = contextMenuHud.getScaledHeight();
-			float rx = contextMenuHud.getRenderX(), ry = contextMenuHud.getRenderY();
+			float rw = getHudW(contextMenuHud, vw), rh = getHudH(contextMenuHud, vh);
+			float rx = getHudX(contextMenuHud, vw), ry = getHudY(contextMenuHud, vh);
 			boolean changed = false;
 
 			if (rx < 0) { rx = 0; changed = true; }
@@ -784,5 +970,4 @@ public class EditHUDScreen extends Screen {
 			LucentAPI.getHUDManager().save();
 		}
 	}
-
 }

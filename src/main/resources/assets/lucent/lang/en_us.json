@@ -68,5 +68,8 @@
 	"lucent.preferences.render_capes": "Render Capes",
 	"lucent.preferences.render_capes.desc": "Toggles rendering of cape cosmetics.",
 	"lucent.preferences.play_notification_sound": "Play Notification Sound",
-	"lucent.preferences.play_notification_sound.desc": "Plays a sound effect when a notification appears."
+	"lucent.preferences.play_notification_sound.desc": "Plays a sound effect when a notification appears.",
+	"lucent.preferences.reset_huds": "Reset HUD Positions",
+	"lucent.preferences.reset_huds.desc": "Resets all HUD elements to their default positions, scales, and alignments.",
+	"lucent.preferences.reset": "Reset"
 }

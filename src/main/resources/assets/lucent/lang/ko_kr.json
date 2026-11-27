@@ -68,5 +68,8 @@
 	"lucent.preferences.render_capes": "망토 랜더링",
 	"lucent.preferences.render_capes.desc": "망토 치장품의 랜더링 여부를 설정합니다.",
 	"lucent.preferences.play_notification_sound": "알림 소리 재생",
-	"lucent.preferences.play_notification_sound.desc": "알림이 표시될 때 효과음을 재생합니다."
+	"lucent.preferences.play_notification_sound.desc": "알림이 표시될 때 효과음을 재생합니다.",
+	"lucent.preferences.reset_huds": "HUD 위치 초기화",
+	"lucent.preferences.reset_huds.desc": "모든 HUD 요소의 위치, 크기, 정렬을 기본값으로 초기화합니다.",
+	"lucent.preferences.reset": "초기화"
 }

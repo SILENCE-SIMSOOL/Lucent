@@ -41,5 +41,8 @@
 	"lucent.preferences.render_capes": "渲染披风",
 	"lucent.preferences.render_capes.desc": "是否渲染披风饰品。",
 	"lucent.preferences.play_notification_sound": "播放通知提示音",
-	"lucent.preferences.play_notification_sound.desc": "在显示通知时播放提示音。"
+	"lucent.preferences.play_notification_sound.desc": "在显示通知时播放提示音。",
+	"lucent.preferences.reset_huds": "重置 HUD 位置",
+	"lucent.preferences.reset_huds.desc": "将所有 HUD 元素的位置、缩放和对齐方式重置为默认值。",
+	"lucent.preferences.reset": "重置"
 }

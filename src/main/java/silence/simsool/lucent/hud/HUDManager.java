@@ -22,11 +22,13 @@ import silence.simsool.lucent.config.ModManager;
 import silence.simsool.lucent.general.enums.Align;
 import silence.simsool.lucent.general.enums.RenderType;
 import silence.simsool.lucent.general.models.abstracts.LucentHUD;
+import silence.simsool.lucent.general.models.abstracts.Mod;
 import silence.simsool.lucent.general.utils.useful.UDisplay;
 import silence.simsool.lucent.general.utils.useful.UScreen;
 import silence.simsool.lucent.ui.screens.EditHUDScreen;
 import silence.simsool.lucent.ui.utils.URender;
 import silence.simsool.lucent.ui.utils.nvg.NVGPIPRenderer;
+import silence.simsool.lucent.ui.utils.nvg.NVGRenderer;
 import silence.simsool.lucent.ui.utils.nvg.Fonts;
 
 public class HUDManager {
@@ -35,6 +37,8 @@ public class HUDManager {
 	private final Map<File, JsonObject> loadedConfigs = new HashMap<>();
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private boolean cachedHasNanoVG = false;
+	private int lastCheckedScreenW = -1;
+	private int lastCheckedScreenH = -1;
 
 	public HUDManager() {}
 
@@ -70,11 +74,15 @@ public class HUDManager {
 
 			if (entry.has("x")) {
 				float rawX = entry.get("x").getAsFloat();
-				hud.x = (rawX > 1.1f) ? (rawX / 1920f) : rawX;
+				if (!Float.isNaN(rawX) && !Float.isInfinite(rawX)) {
+					hud.x = (rawX > 1.1f) ? (rawX / 1920f) : rawX;
+				}
 			}
 			if (entry.has("y")) {
 				float rawY = entry.get("y").getAsFloat();
-				hud.y = (rawY > 1.1f) ? (rawY / 1080f) : rawY;
+				if (!Float.isNaN(rawY) && !Float.isInfinite(rawY)) {
+					hud.y = (rawY > 1.1f) ? (rawY / 1080f) : rawY;
+				}
 			}
 			if (entry.has("scale")) {
 				hud.scale = LucentHUD.clampScale(entry.get("scale").getAsFloat());
@@ -91,6 +99,17 @@ public class HUDManager {
 		return huds;
 	}
 
+	public List<LucentHUD> getHUDsByModule(Class<? extends Mod> moduleClass) {
+		if (moduleClass == null) return List.of();
+		List<LucentHUD> result = new ArrayList<>();
+		for (LucentHUD hud : huds) {
+			if (moduleClass.equals(hud.moduleClass)) {
+				result.add(hud);
+			}
+		}
+		return result;
+	}
+
 	@SuppressWarnings("unchecked")
 	public <T extends LucentHUD> T getHUD(Class<T> clazz) {
 		for (LucentHUD hud : huds) {
@@ -101,6 +120,50 @@ public class HUDManager {
 		return null;
 	}
 
+	public void resetAll() {
+		for (LucentHUD hud : huds) {
+			hud.reset();
+		}
+		save();
+	}
+
+	public void ensureVisibleOnScreen() {
+		if (huds.isEmpty() || UDisplay.isMinimized()) return;
+		int sw = UDisplay.getScreenWidth();
+		int sh = UDisplay.getScreenHeight();
+		if (sw <= 0 || sh <= 0) return;
+
+		float gs = NVGRenderer.getStandardGuiScale();
+		float vw = sw / gs;
+		float vh = sh / gs;
+		if (vw <= 0f || vh <= 0f) return;
+
+		boolean changed = false;
+		for (LucentHUD hud : huds) {
+			boolean invalid = Float.isNaN(hud.x) || Float.isInfinite(hud.x)
+					|| Float.isNaN(hud.y) || Float.isInfinite(hud.y);
+			float rx = invalid ? -1f : hud.getRenderX();
+			float ry = invalid ? -1f : hud.getRenderY();
+			float rw = Math.max(0f, hud.getScaledWidth());
+			float rh = Math.max(0f, hud.getScaledHeight());
+
+			boolean outOfBounds = invalid || (rx + rw <= 4f) || (rx >= vw - 4f) || (ry + rh <= 4f) || (ry >= vh - 4f);
+			if (outOfBounds) {
+				hud.x = switch (hud.alignment) {
+					case CENTER -> 0.5f;
+					case RIGHT -> Math.min(vw, (vw + rw) / 2f) / vw;
+					default -> Math.max(0f, (vw - rw) / 2f) / vw;
+				};
+				hud.y = Math.max(0f, (vh - rh) / 2f) / vh;
+				changed = true;
+			}
+		}
+
+		if (changed) {
+			save();
+		}
+	}
+
 	public void render(GuiGraphics graphics) {
 		if (UScreen.getScreen() instanceof EditHUDScreen) return;
 
@@ -109,6 +172,14 @@ public class HUDManager {
 		}
 
 		if (huds.isEmpty()) return;
+
+		int sw = UDisplay.getScreenWidth();
+		int sh = UDisplay.getScreenHeight();
+		if (!UDisplay.isMinimized() && sw > 0 && sh > 0 && (sw != lastCheckedScreenW || sh != lastCheckedScreenH)) {
+			lastCheckedScreenW = sw;
+			lastCheckedScreenH = sh;
+			ensureVisibleOnScreen();
+		}
 
 		// mc draw
 		for (LucentHUD hud : huds) {
@@ -134,15 +205,20 @@ public class HUDManager {
 			}
 			if (!active) return;
 			Object cacheKey = cacheable ? List.of(List.copyOf(keys), Fonts.getRevision(),
-				UDisplay.getWidth(), UDisplay.getHeight(), UDisplay.getGuiScaledWidth(), UDisplay.getGuiScaledHeight(),
-				LucentHUD.isEditHudOpen, UDisplay.isDebugScreen()
+				UDisplay.getWidth(), UDisplay.getHeight(), UDisplay.getScreenWidth(), UDisplay.getScreenHeight(),
+				UDisplay.getGuiScaledWidth(), UDisplay.getGuiScaledHeight(),
+				NVGRenderer.getStandardGuiScale(), LucentHUD.isEditHudOpen, UDisplay.isDebugScreen()
 			) : null;
-			NVGPIPRenderer.draw(graphics, 0, 0, UDisplay.getWidth(), UDisplay.getHeight(), () -> {
+			NVGPIPRenderer.draw(graphics, 0, 0, UDisplay.getGuiScaledWidth(), UDisplay.getGuiScaledHeight(), () -> {
+				float gs = NVGRenderer.getStandardGuiScale();
+				NVGRenderer.push();
+				NVGRenderer.scale(gs, gs);
 				for (LucentHUD hud : huds) {
 					if (hud.isEnabled() && hud.getRenderType() == RenderType.NANOVG) {
 						hud.draw(graphics);
 					}
 				}
+				NVGRenderer.pop();
 			}, cacheKey);
 		}
 	}

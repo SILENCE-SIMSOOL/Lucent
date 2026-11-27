@@ -41,5 +41,8 @@
 	"lucent.preferences.render_capes": "הצגת גלימות",
 	"lucent.preferences.render_capes.desc": "קובע אם להציג גלימות קוסמטיקה.",
 	"lucent.preferences.play_notification_sound": "השמעת צליל התראה",
-	"lucent.preferences.play_notification_sound.desc": "משמיע צליל בעת הצגת התראה."
+	"lucent.preferences.play_notification_sound.desc": "משמיע צליל בעת הצגת התראה.",
+	"lucent.preferences.reset_huds": "איפוס מיקומי HUD",
+	"lucent.preferences.reset_huds.desc": "מאפס את המיקום, קנה המידה והיישור של כל רכיבי ה-HUD לברירת המחדל.",
+	"lucent.preferences.reset": "איפוס"
 }

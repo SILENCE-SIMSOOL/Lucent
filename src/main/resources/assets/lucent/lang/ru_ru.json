@@ -41,5 +41,8 @@
 	"lucent.preferences.render_capes": "Отображение плащей",
 	"lucent.preferences.render_capes.desc": "Включает или выключает отображение плащей.",
 	"lucent.preferences.play_notification_sound": "Воспроизводить звук уведомления",
-	"lucent.preferences.play_notification_sound.desc": "Воспроизводит звук при появлении уведомления."
+	"lucent.preferences.play_notification_sound.desc": "Воспроизводит звук при появлении уведомления.",
+	"lucent.preferences.reset_huds": "Сброс позиций HUD",
+	"lucent.preferences.reset_huds.desc": "Сбрасывает расположение, масштаб и выравнивание всех элементов HUD к значениям по умолчанию.",
+	"lucent.preferences.reset": "Сброс"
 }

@@ -41,5 +41,8 @@
 	"lucent.preferences.render_capes": "Renderizar capas",
 	"lucent.preferences.render_capes.desc": "Activa o desactiva el renderizado de capas.",
 	"lucent.preferences.play_notification_sound": "Reproducir sonido de notificación",
-	"lucent.preferences.play_notification_sound.desc": "Reproduce un sonido cuando aparece una notificación."
+	"lucent.preferences.play_notification_sound.desc": "Reproduce un sonido cuando aparece una notificación.",
+	"lucent.preferences.reset_huds": "Restablecer posiciones HUD",
+	"lucent.preferences.reset_huds.desc": "Restablece la posición, escala y alineación de todos los elementos HUD a sus valores predeterminados.",
+	"lucent.preferences.reset": "Restablecer"
 }

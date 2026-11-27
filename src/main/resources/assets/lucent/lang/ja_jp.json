@@ -41,5 +41,8 @@
 	"lucent.preferences.render_capes": "マントの描画",
 	"lucent.preferences.render_capes.desc": "マント装飾品の描画を切り替えます。",
 	"lucent.preferences.play_notification_sound": "通知音を再生",
-	"lucent.preferences.play_notification_sound.desc": "通知が表示されるときに効果音を再生します。"
+	"lucent.preferences.play_notification_sound.desc": "通知が表示されるときに効果音を再生します。",
+	"lucent.preferences.reset_huds": "HUD位置のリセット",
+	"lucent.preferences.reset_huds.desc": "すべてのHUD要素の位置・サイズ・配置を初期値にリセットします。",
+	"lucent.preferences.reset": "リセット"
 }
